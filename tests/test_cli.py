@@ -74,6 +74,20 @@ def test_failed_plan(repo, bad):
     assert (repo / "defaults.yml").read_text() == bad
 
 
+@pytest.mark.parametrize(
+    ("text", "value", "expected"),
+    [
+        ('a\r\nref := "1.0.0"\r\nb\r\n', "2.0.0", 'a\r\nref := "2.0.0"\r\nb\r\n'),
+        ('ref := "1.0.0"\r\n', "2.0.0", 'ref := "2.0.0"\r\n'),
+        ('ref := "1.0.0"', "2.0.0", 'ref := "2.0.0"'),
+        ("1.0.0\r\n", "2.0.0", "2.0.0\r\n"),
+    ],
+)
+def test_crlf_patterns(text, value, expected):
+    target = {"pattern": '^ref := "(?P<version>[^"]+)"$'} if "ref" in text else {}
+    assert files.edit(text, target, value) == ("1.0.0", expected)
+
+
 def test_rollback(repo, monkeypatch):
     real = files.replace
 

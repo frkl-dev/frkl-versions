@@ -2,6 +2,7 @@
 
 import os
 import re
+from bisect import bisect_left
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -67,10 +68,13 @@ def edit(text, target, value=None, *, override=False, remove=False):
             return node.value, out
     else:
         pattern = target.get("pattern", r"\A(?P<version>\S+)(?:\r?\n)?\Z")
-        hits = list(re.finditer(pattern, text, re.M))
+        # Match on LF line endings so `$` works in CRLF files, then map the span
+        # back onto the original text, whose line endings stay untouched.
+        crlf = [m.start() - i for i, m in enumerate(re.finditer("\r\n", text))]
+        hits = list(re.finditer(pattern, text.replace("\r\n", "\n"), re.M))
         if len(hits) != 1 or "version" not in hits[0].groupdict():
             raise ValueError("expected one match with a named version group")
-        start, end = hits[0].span("version")
+        start, end = (i + bisect_left(crlf, i) for i in hits[0].span("version"))
         if start < 0 or end <= start:
             raise ValueError("empty version")
     old = text[start:end]
