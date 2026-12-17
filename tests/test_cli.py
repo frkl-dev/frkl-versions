@@ -187,6 +187,29 @@ def test_reject_outside_files(call, repo):
     assert "unsafe path" in call("update", code=1)["error"]
 
 
+@pytest.mark.parametrize(
+    ("name", "safe"),
+    [
+        ("a/b/pins.yml", True),
+        ("a/.hidden/pins.yml", True),
+        ("a\\b", False),
+        ("./a", False),
+        ("a//b", False),
+        ("a/", False),
+        ("a/../b", False),
+        ("/etc/hosts", False),
+        (".git/config", False),
+    ],
+)
+def test_manifest_paths_are_posix_on_every_platform(tmp_path, name, safe):
+    fs = files.Files(tmp_path)
+    if safe:
+        assert fs.path(name) == tmp_path.resolve().joinpath(*name.split("/"))
+    else:
+        with pytest.raises(ValueError, match="unsafe path"):
+            fs.path(name)
+
+
 def test_github(monkeypatch):
     from io import BytesIO
 

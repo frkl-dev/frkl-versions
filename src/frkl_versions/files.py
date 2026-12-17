@@ -3,7 +3,7 @@
 import os
 import re
 from bisect import bisect_left
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
 import yaml
@@ -107,10 +107,13 @@ class Files:
         self.pending = {}
 
     def path(self, name):
+        # Manifest paths are POSIX-style on every platform: comparing against the
+        # native Path would turn "a/b" into "a\\b" on Windows and reject it.
         p = self.root / name
         if (
             Path(name).is_absolute()
-            or str(Path(name)) != name
+            or "\\" in name
+            or str(PurePosixPath(name)) != name
             or p.resolve() != p
             or not p.is_relative_to(self.root)
             or ".git" in p.parts
