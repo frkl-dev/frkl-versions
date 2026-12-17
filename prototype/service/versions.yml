@@ -1,0 +1,9 @@
+dependencies:
+  netbird:
+    release: netbirdio/netbird
+    file: defaults.yml
+    keys: [netbird_server_version, netbird_server_proxy_version]
+  crowdsec-web:
+    release: TheDuffman85/crowdsec-web-ui
+    file: defaults.yml
+    keys: [netbird_server_crowdsec_web_ui_version]

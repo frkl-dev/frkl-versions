@@ -1,0 +1,148 @@
+[build-system]
+requires = ["hatchling", "uv-dynamic-versioning"]
+build-backend = "hatchling.build"
+
+[project]
+name = "frkl-versions"
+description = "Declarative dependency version management across repositories"
+authors = [
+    {name = "Markus Binsteiner", email = "markus@frkl.dev"}
+]
+readme = "README.md"
+# No upper bound on purpose: capping requires-python makes pip back-solve to old
+# package versions on future Pythons instead of failing with a clear message.
+requires-python = ">=3.10"
+keywords = []
+license = "Apache-2.0"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14"
+]
+dependencies = [
+    "click>=8.1", "rich>=13", "pyyaml>=6", "packaging>=24",
+]
+dynamic = ["version"]
+
+[dependency-groups]
+dev = [
+    "devtools",
+    "icecream",
+    "pre-commit",
+    "pyrefly",
+    "pytest",
+    "pytest-cov",
+    "rich",
+    "ruff",
+    "snoop",
+    "ty",
+    "wat"
+]
+
+[project.scripts]
+frkl-versions = "frkl_versions.cli:main"
+
+[project.urls]
+homepage = "https://github.com/frkl-dev/frkl-versions"
+documentation = "https://frkl-dev.github.io/frkl-versions"
+repository = "https://github.com/frkl-dev/frkl-versions"
+
+[tool.hatch.version]
+source = "uv-dynamic-versioning"
+fallback-version = "0.0.0"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/frkl_versions"]
+
+[tool.hatch.build.hooks.version]
+path = "src/frkl_versions/_version.py"
+template = '''version = "{version}"
+'''
+
+[tool.uv-dynamic-versioning]
+pattern = "default-unprefixed"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--strict-markers",
+    "--tb=short",
+    "--color=yes"
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests"
+]
+
+[tool.ruff]
+line-length = 88
+
+src = ["src", "tests"]
+
+# No `fix = true` here on purpose: with it, a bare `ruff check` (e.g. in CI) applies
+# fixes and exits 0, so fixable violations pass silently. Fixing is opted into where
+# it is wanted: `just lint` and the pre-commit hook both pass `--fix` explicitly.
+
+# The oldest Python the project supports, so ruff does not suggest anything newer.
+target-version = "py310"
+
+[tool.ruff.lint]
+# The ruff defaults (E4, E7, E9, F) plus the rule families this file actually
+# configures: import sorting (I, see `[tool.ruff.lint.isort]`), bugbear and
+# blind-except (B, BLE, see `per-file-ignores`), docstring style (D, see
+# `[tool.ruff.lint.pydocstyle]`) and implicit string concatenation (ISC).
+select = ["E4", "E7", "E9", "F", "I", "B", "BLE", "ISC", "D"]
+ignore = [
+    "D1",     # missing docstrings are allowed; existing ones are still checked
+    "ISC001", # single-line implicit concat conflicts with `ruff format`
+]
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.lint.per-file-ignores]
+# The debug helpers in this file attach names to `builtins` on purpose:
+#   B010   ruff prefers `builtins.x = y`, but `ty` then reports `unresolved-attribute`,
+#          so `setattr` is the only spelling both tools accept. pyrefly accepts either
+#          form, but ty still runs via `just typecheck-ty` -- keep `setattr`.
+#   BLE001 the rich fallback has to catch whatever formatting an arbitrary object raises.
+"src/frkl_versions/_debug.py" = ["B010", "BLE001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["frkl_versions"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyrefly]
+# The default type checker (`just typecheck`). `project-includes` mirrors ruff's `src`
+# setting above, and its presence silences pyrefly's "run `pyrefly init`" notice.
+# `python-version` is deliberately unset so each leg of the CI matrix checks the Python
+# it actually runs on.
+project-includes = ["src", "tests"]
+
+[tool.ty.rules]
+unused-ignore-comment = "ignore"
+
+[tool.pixi.project]
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64", "osx-64", "osx-arm64"]
+
+[tool.pixi.dependencies]
+python = ">=3.10"
+pip = ">=25.0"
+
+[tool.pixi.pypi-dependencies]
+"frkl_versions" = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+dev = { features = ["dev"] }  # should be the same solve-group, but that doesn't seem to work with pixi currently

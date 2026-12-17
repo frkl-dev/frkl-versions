@@ -1,0 +1,10 @@
+include: service/versions.yml
+dependencies:
+  core:
+    tags_env: FRKL_CORE_URL
+    file: service.just
+    keys: [core_services_ref]
+  mash:
+    git: https://github.com/mother-of-all-self-hosting/mash-playbook.git
+    branch: main
+    file: mash-ref

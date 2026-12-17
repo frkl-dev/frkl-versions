@@ -1,0 +1,26 @@
+name: "windows tests for 'frkl_versions'"
+# This workflow is triggered on pushes to the repository.
+on: [push]
+
+# Superseded runs on the same ref are cancelled; tag refs are unique, so release
+# runs are never affected.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-windows:
+    name: pytest on windows
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python_version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-uv-env
+        with:
+          python-version: ${{ matrix.python_version }}
+      - name: Test with pytest
+        run: make tests
