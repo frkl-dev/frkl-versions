@@ -1,9 +1,10 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: 0.3.1
+_commit: 0.3.2
 _src_path: https://github.com/frkl-dev/python-project-template
 anaconda_user: ''
 email: markus@frkl.dev
 full_name: Markus Binsteiner
+github_repo: frkl-versions
 github_user: frkl-dev
 project_licenses:
 - Apache-2.0

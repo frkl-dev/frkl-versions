@@ -13,7 +13,7 @@ create. You do have to register the publisher first:
 2. Add a new pending publisher:
    - PyPI project name: `frkl_versions`
    - Owner: `frkl-dev`
-   - Repository name: `frkl_versions`
+   - Repository name: `frkl-versions`
    - Workflow name: `build-linux.yaml`
    - Environment name: `pypi`
 
