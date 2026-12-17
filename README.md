@@ -47,6 +47,17 @@ A manifest can declare a top-level `scope` such as `baseline` or `service`. A sc
 
 GitHub `release` uses the public latest release endpoint and removes a leading v. Git `tags: true` selects the highest stable tag accepted by Python packaging.version. Use `prefix` to filter tags and `strip_prefix` to remove a literal prefix. For a branch, the file receives its full commit hash. `tags_env` names an environment variable holding the remote URL for Git tags. Prefer SSH or a credential helper. Keep credentials out of manifests.
 
+`pypi` names a project on PyPI. It selects the highest stable version with at least one non-yanked file and ignores pre-releases, development releases and releases whose files were all yanked. Lookups use the public JSON simple index, so they need neither Git nor an installed package. A failed lookup or a project without an eligible release leaves the dependency unresolved. It never falls back to Git tags. Pair `pypi` with `readonly: true` to report a pin that another repository owns.
+
+```yaml
+dependencies:
+  frkl-versions:
+    pypi: frkl-versions
+    targets:
+      - file: template/.just/versions.just
+        pattern: '^cli_version := "(?P<version>[0-9.]+)"$'
+```
+
 An owner label describes responsibility. Set `readonly: true` to report an external pin without changing it. The CLI cannot infer ownership from a generated file. Use explicit declarations for custom sources.
 
 ```yaml
@@ -69,12 +80,26 @@ The CLI fetches current and proposed collection revisions into a temporary bare 
 
 General updates keep inherited defaults. Use `frkl-versions update netbird --override` to choose an independent upstream release in the project-owned override file. A hold blocks indirect changes. Matching unheld overrides retire automatically. If a new default passes an older override the CLI keeps that override for review.
 
+## Grafana dashboards
+
+A customized copy of a Grafana.com dashboard records the upstream revision it was based on. Declare the dashboard ID and that revision in the manifest. Only an `owner` may be added.
+
+```yaml
+dependencies:
+  node-exporter-full:
+    grafana: 1860
+    revision: 46
+    owner: monitoring
+```
+
+`check` reports the recorded and the latest published revision. A newer upstream revision shows the action `review` and links to the dashboard on grafana.com. These dependencies are always read-only. `update` never touches the dashboard JSON or the recorded revision. Merge the upstream changes yourself, then raise `revision` in the manifest. The revision is separate from the `version` and `schemaVersion` fields of the dashboard JSON, which the CLI never reads. Dashboards without a declared ID are ignored. A failed lookup is reported as unresolved.
+
 ## Limits and failure behaviour
 
 - YAML targets are simple top-level scalars. A text pattern must match exactly once and capture the version in a named group. A file without a selector must contain a single version or revision. Use trusted configuration only.
 - Updates prepare file content in isolation and check for stale inputs. A failure during resolution prevents writes by default. Use `--allow-partial` to apply independent resolved groups. Unresolved updates still exit nonzero. JSON includes `failed`, `applied`, `files` and per-dependency results for resolved plans.
 - Local file replacement is atomic per file. The updater attempts rollback on ordinary write errors. It cannot guarantee recovery after power loss, concurrent edits or failure of rollback itself.
-- Automatic discovery, registries, Nix lock updates, security scanning and live host inspection are outside this release.
+- Automatic discovery, registries other than PyPI, Nix lock updates, security scanning and live host inspection are outside this release.
 
 ## Development
 

@@ -107,6 +107,8 @@ def main(as_json, **options):
                 info += " (major)"
             if row.get("holds"):
                 info += " " + str(row["holds"])
+            if row.get("url"):
+                info += "\n" + row["url"]
             owner = row.get("owner", "-")
             labels = [name + "\n  " + owner] if compact else [name, owner]
             versions = [

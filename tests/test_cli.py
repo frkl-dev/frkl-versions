@@ -1,4 +1,3 @@
-import json
 import subprocess
 
 import pytest
@@ -7,12 +6,6 @@ from click.testing import CliRunner
 
 from frkl_versions import files, sources
 from frkl_versions.cli import main
-
-
-def call(*args, code=0):
-    result = CliRunner().invoke(main, [*args, "--json"], catch_exceptions=False)
-    assert result.exit_code == code, result.output
-    return json.loads(result.output)
 
 
 @pytest.fixture
@@ -40,7 +33,7 @@ dependencies:
     return tmp_path
 
 
-def test_cycle(repo):
+def test_cycle(call, repo):
     path = repo / "defaults.yml"
     original = path.read_bytes()
     for args in (["check"], ["plan"], ["update", "--dry-run"]):
@@ -66,7 +59,7 @@ def test_cycle(repo):
         "server: 1.0.0\nproxy: 1.2.0",
     ],
 )
-def test_failed_plan(repo, bad):
+def test_failed_plan(call, repo, bad):
     (repo / "defaults.yml").write_text(bad)
     assert not call("update", code=1)["applied"]
     assert "1.0.0" in (repo / "service.just").read_text()
@@ -88,7 +81,7 @@ def test_crlf_patterns(text, value, expected):
     assert files.edit(text, target, value) == ("1.0.0", expected)
 
 
-def test_rollback(repo, monkeypatch):
+def test_rollback(call, repo, monkeypatch):
     real = files.replace
 
     def fail(path, data):
@@ -101,7 +94,7 @@ def test_rollback(repo, monkeypatch):
     assert "2.0.0" not in (repo / "defaults.yml").read_text()
 
 
-def test_collection(tmp_path, monkeypatch):
+def test_collection(call, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     up = tmp_path / "up"
     up.mkdir()
@@ -158,7 +151,7 @@ def test_collection(tmp_path, monkeypatch):
     assert settings.read_text() == "server: 1.0.0\n"
 
 
-def test_group_and_exclude(repo):
+def test_group_and_exclude(call, repo):
     for name in ("versions.yml", "service.yml"):
         path = repo / name
         path.write_text(
@@ -171,7 +164,7 @@ def test_group_and_exclude(repo):
     assert len(call("update", "ui")["files"]) == 2
 
 
-def test_readonly_and_stale(repo):
+def test_readonly_and_stale(call, repo):
     manifest = repo / "versions.yml"
     manifest.write_text(
         manifest.read_text().replace(
@@ -189,7 +182,7 @@ def test_readonly_and_stale(repo):
     assert (repo / "service.just").read_text() == "local edit"
 
 
-def test_reject_outside_files(repo):
+def test_reject_outside_files(call, repo):
     (repo / "versions.yml").write_text("include: ../oops.yml")
     assert "unsafe path" in call("update", code=1)["error"]
 
@@ -205,7 +198,7 @@ def test_github(monkeypatch):
     assert sources.lookup({"release": "demo/project"}) == "2026.11.7"
 
 
-def test_scope_selection(repo):
+def test_scope_selection(call, repo):
     for file, scope in [("versions.yml", "baseline"), ("service.yml", "service")]:
         p = repo / file
         p.write_text(f"scope: {scope}\n" + p.read_text())
@@ -215,7 +208,7 @@ def test_scope_selection(repo):
     call("update", "unknown", code=1)
 
 
-def test_empty_scope_never_selects_other_pins(repo):
+def test_empty_scope_never_selects_other_pins(call, repo):
     (repo / "service.yml").write_text("scope: service\ndependencies: {}\n")
     result = call("update", "service")
     assert result["dependencies"] == {} and not result["applied"]

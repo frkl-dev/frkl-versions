@@ -10,6 +10,7 @@ from . import sources
 from .files import edit, mapping
 
 HOLDS = ".versions-holds.yml"
+SOURCES = ("release", "git", "tags_env", "pypi", "grafana")
 ERRORS = (
     ValueError,
     TypeError,
@@ -21,6 +22,10 @@ ERRORS = (
     AttributeError,
     IndexError,
 )
+
+
+def git_source(d):
+    return "git" in d or "tags_env" in d
 
 
 def config(files, filename):
@@ -62,14 +67,29 @@ def config(files, filename):
                 "overrides",
                 "owner",
                 "readonly",
+                "pypi",
+                "grafana",
+                "revision",
             }:
                 raise ValueError(f"unknown setting for {key}")
-            if sum(k in d for k in ("release", "git", "tags_env")) != 1:
+            if sum(k in d for k in SOURCES) != 1:
                 raise ValueError(f"one source required for {key}")
             if "git" in d and bool(d.get("tags")) == bool(d.get("branch")):
                 raise ValueError(f"choose tags or branch for {key}")
-            if "release" in d and ("branch" in d or "tags" in d):
+            if not git_source(d) and ("branch" in d or "tags" in d):
                 raise ValueError("Git selectors require a Git source")
+            if "grafana" in d or "revision" in d:
+                # The recorded revision lives in the manifest and is only ever
+                # reported: the maintainer advances it after merging upstream.
+                if set(d) - {"grafana", "revision", "owner"} or "grafana" not in d:
+                    raise ValueError(f"{key}: Grafana dashboards take only an owner")
+                for field in ("grafana", "revision"):
+                    value = d.get(field)
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        raise ValueError(f"{key}: {field} must be a number")
+                d["targets"] = []
+                deps[key] = d
+                continue
             if "targets" in d and ("keys" in d or "file" in d):
                 raise ValueError("use targets or file, not both")
             if "targets" not in d:
@@ -93,7 +113,7 @@ def config(files, filename):
                 t.get("key") and t.get("pattern")
             ):
                 raise ValueError("invalid target")
-            if parent and "release" in deps[parent]:
+            if parent and not git_source(deps[parent]):
                 raise ValueError("collection parents require Git tags or a branch")
             if parent and not t.get("key"):
                 raise ValueError("inherited targets require YAML keys")
@@ -116,6 +136,8 @@ def single(values):
 
 
 def current(files, d):
+    if "grafana" in d:
+        return str(d["revision"])
     return single([edit(files.read(t["file"]), t)[0] for t in d["targets"]])
 
 
@@ -237,6 +259,11 @@ def plan(files, deps, scopes, holds, options, tmp):
                         locked,
                         source if explicit else None,
                     )
+                elif "grafana" in d:
+                    old = new = current(files, d)
+                    if int(old) > int(source):
+                        raise ValueError("recorded revision is ahead of upstream")
+                    action = "current" if old == source else "review"
                 else:
                     old = current(files, d)
                     choose = not locked and (not names or bool(names & peers))
@@ -282,6 +309,10 @@ def plan(files, deps, scopes, holds, options, tmp):
                         and Version(old).major != Version(new).major
                     ),
                 )
+                if "grafana" in d:
+                    rows[name]["url"] = (
+                        f"https://grafana.com/grafana/dashboards/{d['grafana']}"
+                    )
             for n in order:
                 if (
                     not deps[n].get("inherits")

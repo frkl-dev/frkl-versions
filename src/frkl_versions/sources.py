@@ -7,6 +7,13 @@ import subprocess
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from packaging.utils import (
+    InvalidSdistFilename,
+    InvalidWheelFilename,
+    canonicalize_name,
+    parse_sdist_filename,
+    parse_wheel_filename,
+)
 from packaging.version import InvalidVersion, Version
 
 
@@ -27,14 +34,62 @@ def remote(source):
     return url
 
 
+def fetch(url, accept="application/json"):
+    with urlopen(Request(url, headers={"Accept": accept}), timeout=20) as response:
+        return json.load(response)
+
+
+def pypi(name):
+    """Return the highest stable version with a non-yanked file on PyPI.
+
+    Uses the JSON form of the simple index (PEP 691), which lists each file with its
+    yanked state; versions come from the wheel and sdist filenames.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?", name):
+        raise ValueError("invalid PyPI project name")
+    data = fetch(
+        f"https://pypi.org/simple/{canonicalize_name(name)}/",
+        "application/vnd.pypi.simple.v1+json",
+    )
+    versions = set()
+    for file in data["files"]:
+        filename = file["filename"]
+        if file.get("yanked"):
+            continue
+        try:
+            if filename.endswith(".whl"):
+                version = parse_wheel_filename(filename)[1]
+            else:
+                version = parse_sdist_filename(filename)[1]
+        except (InvalidWheelFilename, InvalidSdistFilename, InvalidVersion):
+            continue  # legacy formats such as .egg or .exe
+        if not version.is_prerelease:  # also excludes development releases
+            versions.add(version)
+    if not versions:
+        raise ValueError("no stable PyPI release")
+    return str(max(versions))
+
+
+def grafana(dashboard):
+    revision = fetch(f"https://grafana.com/api/dashboards/{int(dashboard)}")["revision"]
+    if isinstance(revision, bool) or not isinstance(revision, int):
+        raise ValueError("invalid Grafana.com revision")
+    return str(revision)
+
+
 def lookup(source):
-    if "release" in source:
+    if "grafana" in source:
+        return grafana(source["grafana"])
+    if "pypi" in source:
+        tag = pypi(source["pypi"])
+    elif "release" in source:
         repo = source["release"]
         if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
             raise ValueError("expected owner/repo")
-        request = Request(f"https://api.github.com/repos/{repo}/releases/latest")
-        with urlopen(request, timeout=20) as response:
-            data = json.load(response)
+        data = fetch(
+            f"https://api.github.com/repos/{repo}/releases/latest",
+            "application/vnd.github+json",
+        )
         if data.get("draft") or data.get("prerelease"):
             raise ValueError("unstable release")
         tag = data["tag_name"]
